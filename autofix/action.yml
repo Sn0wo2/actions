@@ -1,0 +1,43 @@
+name: Open autofix pull request
+description: Apply the lint-fixes patch of this workflow run and open or update a pull request with it, or close the stale one when no fixes remain
+inputs:
+  name:
+    description: Branch prefix and extra label, e.g. go
+    required: true
+  body:
+    description: Pull request body
+    required: true
+  changed:
+    description: "'true' to apply the lint-fixes patch; otherwise close the stale autofix pull request, if any"
+    required: true
+  token:
+    description: GitHub token with contents and pull-requests write access; use a PAT or app token so the pull request triggers CI
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: ${{ github.head_ref || github.ref_name }}
+        token: ${{ inputs.token }}
+        persist-credentials: false
+
+    - if: inputs.changed == 'true'
+      uses: actions/download-artifact@v8
+      with:
+        name: lint-fixes
+        path: ${{ runner.temp }}/lint-fixes
+
+    - if: inputs.changed == 'true'
+      shell: bash
+      run: git apply "$RUNNER_TEMP/lint-fixes/lint-fixes.patch"
+
+    - uses: peter-evans/create-pull-request@v8
+      with:
+        token: ${{ inputs.token }}
+        commit-message: "chore(autofix): formatting and lint"
+        branch: auto-fix/${{ inputs.name }}-${{ github.event.pull_request.number || github.ref_name }}
+        delete-branch: true
+        title: "chore(autofix): formatting and lint"
+        body: ${{ inputs.body }}
+        labels: automated,${{ inputs.name }}

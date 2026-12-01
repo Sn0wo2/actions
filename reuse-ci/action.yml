@@ -1,0 +1,36 @@
+name: Reuse CI checks
+description: Wait for the CI check run of the pushed commit instead of repeating the checks
+inputs:
+  check-name:
+    description: Name of the CI check run
+    default: Checks
+  token:
+    description: GitHub token with checks read access
+    default: ${{ github.token }}
+outputs:
+  reused:
+    description: "'true' when a successful CI check run was found"
+    value: ${{ steps.detect.outputs.found }}
+runs:
+  using: composite
+  steps:
+    - id: detect
+      shell: bash
+      env:
+        CHECK_NAME: ${{ inputs.check-name }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        count=$(gh api -X GET "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" -f check_name="$CHECK_NAME" --jq '.total_count')
+        if [ "$count" -gt 0 ]; then
+          echo "found=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "found=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - if: steps.detect.outputs.found == 'true'
+      uses: lewagon/wait-on-check-action@v1.9.1
+      with:
+        ref: ${{ github.sha }}
+        check-name: ${{ inputs.check-name }}
+        repo-token: ${{ inputs.token }}
+        allowed-conclusions: success

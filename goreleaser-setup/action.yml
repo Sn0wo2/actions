@@ -1,0 +1,47 @@
+name: Set up GoReleaser publishers
+description: Prepare Docker Buildx with the GitHub Actions cache, optional QEMU and GHCR login, and a containerized choco command
+inputs:
+  chocolatey:
+    description: Provide a choco command for GoReleaser's Chocolatey packages
+    default: "true"
+  login:
+    description: Log in to GHCR to push images
+    default: "false"
+  qemu-platforms:
+    description: QEMU platforms to emulate; leave empty to skip QEMU
+    default: ""
+  token:
+    description: GitHub token used to log in to GHCR
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - if: inputs.qemu-platforms != ''
+      uses: docker/setup-qemu-action@v4
+      with:
+        platforms: ${{ inputs.qemu-platforms }}
+
+    - uses: docker/setup-buildx-action@v4
+
+    - if: inputs.login == 'true'
+      uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ inputs.token }}
+
+    - uses: crazy-max/ghaction-github-runtime@v4
+
+    - if: inputs.chocolatey == 'true'
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/chocolatey"
+        cat > "$RUNNER_TEMP/chocolatey/choco" <<'EOF'
+        #!/usr/bin/env bash
+        mkdir -p dist
+        exec docker run --rm -v "$PWD/dist:$PWD/dist" -w "$PWD" \
+          chocolatey/choco:v2.7.5-linux@sha256:310b93c61d401815242864de60e258d81ef3dc73c714f3a94ba498d729a76d8d choco "$@"
+        EOF
+        chmod +x "$RUNNER_TEMP/chocolatey/choco"
+        "$RUNNER_TEMP/chocolatey/choco" --version
+        echo "$RUNNER_TEMP/chocolatey" >> "$GITHUB_PATH"

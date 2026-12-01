@@ -1,0 +1,45 @@
+name: Save lint fixes
+description: Upload uncommitted lint fixes, including new files, as the lint-fixes patch artifact and fail when lint did not pass
+inputs:
+  paths:
+    description: Space-separated pathspecs to include in the patch
+    default: .
+  outcome:
+    description: Outcome of the lint step that applied the fixes
+    default: success
+outputs:
+  changed:
+    description: "'true' when lint fixes were saved, 'false' when the tree is clean"
+    value: ${{ steps.patch.outputs.changed }}
+runs:
+  using: composite
+  steps:
+    - id: patch
+      shell: bash
+      env:
+        PATCH_PATHS: ${{ inputs.paths }}
+      run: |
+        set -f
+        paths=($PATCH_PATHS)
+        set +f
+        git add --all
+        if git diff --cached --quiet -- "${paths[@]}"; then
+          echo "changed=false" >> "$GITHUB_OUTPUT"
+        else
+          git diff --cached --binary -- "${paths[@]}" > "$RUNNER_TEMP/lint-fixes.patch"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - if: steps.patch.outputs.changed == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: lint-fixes
+        path: ${{ runner.temp }}/lint-fixes.patch
+        retention-days: 7
+        if-no-files-found: error
+
+    - if: inputs.outcome != 'success' || steps.patch.outputs.changed == 'true'
+      shell: bash
+      run: |
+        echo "::error::Lint failed or requires fixes. Download the lint-fixes artifact if available."
+        exit 1

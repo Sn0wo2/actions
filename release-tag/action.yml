@@ -1,0 +1,77 @@
+name: Tag release
+description: Commit version file changes, tag the release, and push both to the default branch
+inputs:
+  version:
+    description: Normalized release version without the v prefix
+    required: true
+  paths:
+    description: Space-separated pathspecs of version files to commit; leave empty to only tag
+    default: ""
+  token:
+    description: GitHub token with contents write access
+    default: ${{ github.token }}
+outputs:
+  sha:
+    description: Released commit
+    value: ${{ steps.tag.outputs.sha }}
+runs:
+  using: composite
+  steps:
+    - id: tag
+      shell: bash
+      env:
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        GH_TOKEN: ${{ inputs.token }}
+        VERSION: ${{ inputs.version }}
+        VERSION_PATHS: ${{ inputs.paths }}
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git config credential.helper '!gh auth git-credential'
+        set -f
+        paths=($VERSION_PATHS)
+        set +f
+        if [ "${#paths[@]}" -gt 0 ]; then git add -u -- "${paths[@]}"; fi
+        tag=refs/tags/v$VERSION
+        refs=()
+        if ! git diff --cached --quiet; then
+          git commit -m "chore(release): bump version to $VERSION"
+          if git show-ref --verify --quiet "$tag"; then
+            bump=$(git rev-parse HEAD)
+            git fetch --no-tags origin "$DEFAULT_BRANCH"
+            git checkout --detach FETCH_HEAD
+            git cherry-pick --empty=drop "$bump"
+          else
+            git tag "v$VERSION"
+            refs+=("$tag")
+          fi
+          refs+=("HEAD:refs/heads/$DEFAULT_BRANCH")
+        elif git show-ref --verify --quiet "$tag"; then
+          if [ "$(git rev-parse "$tag^{commit}")" != "$(git rev-parse HEAD)" ]; then
+            echo "Tag v$VERSION does not point to HEAD" >&2
+            exit 1
+          fi
+          remote=$(git ls-remote --refs origin "$tag")
+          remote=${remote%%$'\t'*}
+          if [ -z "$remote" ]; then
+            refs+=("$tag")
+          elif [ "$remote" != "$(git rev-parse "$tag")" ]; then
+            echo "Remote tag v$VERSION differs from the local tag" >&2
+            exit 1
+          fi
+          if [ "${#paths[@]}" -gt 0 ]; then
+            git fetch --no-tags origin "$DEFAULT_BRANCH"
+            ancestry=0
+            git merge-base --is-ancestor HEAD FETCH_HEAD || ancestry=$?
+            if [ "$ancestry" -gt 1 ]; then
+              echo "Could not check remote branch ancestry" >&2
+              exit 1
+            fi
+            if [ "$ancestry" -eq 1 ]; then refs+=("HEAD:refs/heads/$DEFAULT_BRANCH"); fi
+          fi
+        else
+          git tag "v$VERSION"
+          refs+=("$tag")
+        fi
+        if [ "${#refs[@]}" -gt 0 ]; then git push --atomic origin "${refs[@]}"; fi
+        echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
