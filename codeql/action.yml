@@ -1,0 +1,20 @@
+name: Analyze with CodeQL
+description: Initialize CodeQL and analyze the checked-out repository
+inputs:
+  language:
+    description: CodeQL language
+    required: true
+  build-mode:
+    description: CodeQL build mode
+    default: none
+runs:
+  using: composite
+  steps:
+    - uses: github/codeql-action/init@v4
+      with:
+        languages: ${{ inputs.language }}
+        build-mode: ${{ inputs.build-mode }}
+
+    - uses: github/codeql-action/analyze@v4
+      with:
+        category: /language:${{ inputs.language }}

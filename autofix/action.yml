@@ -16,23 +16,37 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v7
+    - name: Check pull request permissions
+      id: policy
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        if allowed=$(gh api "repos/$GITHUB_REPOSITORY/actions/permissions/workflow" --jq '.can_approve_pull_request_reviews') && [[ "$allowed" == true ]]; then
+          echo 'allowed=true' >> "$GITHUB_OUTPUT"
+        else
+          echo "::notice::Skipping autofix PR because the repository policy denies it or could not be read."
+        fi
+
+    - if: steps.policy.outputs.allowed == 'true'
+      uses: actions/checkout@v7
       with:
         ref: ${{ github.head_ref || github.ref_name }}
         token: ${{ inputs.token }}
         persist-credentials: false
 
-    - if: inputs.changed == 'true'
+    - if: steps.policy.outputs.allowed == 'true' && inputs.changed == 'true'
       uses: actions/download-artifact@v8
       with:
         name: lint-fixes
         path: ${{ runner.temp }}/lint-fixes
 
-    - if: inputs.changed == 'true'
+    - if: steps.policy.outputs.allowed == 'true' && inputs.changed == 'true'
       shell: bash
       run: git apply "$RUNNER_TEMP/lint-fixes/lint-fixes.patch"
 
-    - uses: peter-evans/create-pull-request@v8
+    - if: steps.policy.outputs.allowed == 'true'
+      uses: peter-evans/create-pull-request@v8
       with:
         token: ${{ inputs.token }}
         commit-message: "chore(autofix): formatting and lint"

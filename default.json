@@ -9,8 +9,15 @@
   ],
   "autoApprove": true,
   "osvVulnerabilityAlerts": true,
-  "lockFileMaintenance": {
-    "automerge": true
-  },
-  "postUpdateOptions": ["gomodTidy", "gomodUpdateImportPaths"]
+  "packageRules": [
+    {
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "matchUpdateTypes": ["major"],
+      "autoApprove": false
+    }
+  ]
 }

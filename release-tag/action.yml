@@ -6,7 +6,6 @@ inputs:
     required: true
   paths:
     description: Space-separated pathspecs of version files to commit; leave empty to only tag
-    default: ""
   token:
     description: GitHub token with contents write access
     default: ${{ github.token }}

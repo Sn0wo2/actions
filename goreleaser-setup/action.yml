@@ -9,7 +9,6 @@ inputs:
     default: "false"
   qemu-platforms:
     description: QEMU platforms to emulate; leave empty to skip QEMU
-    default: ""
   token:
     description: GitHub token used to log in to GHCR
     default: ${{ github.token }}
@@ -40,7 +39,7 @@ runs:
         #!/usr/bin/env bash
         mkdir -p dist
         exec docker run --rm -v "$PWD/dist:$PWD/dist" -w "$PWD" \
-          chocolatey/choco:v2.7.5-linux@sha256:310b93c61d401815242864de60e258d81ef3dc73c714f3a94ba498d729a76d8d choco "$@"
+          chocolatey/choco:latest-linux choco "$@"
         EOF
         chmod +x "$RUNNER_TEMP/chocolatey/choco"
         "$RUNNER_TEMP/chocolatey/choco" --version
