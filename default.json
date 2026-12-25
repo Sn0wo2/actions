@@ -1,23 +1,23 @@
 {
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended",
-    ":automergeMinor",
-    ":maintainLockFilesWeekly",
-    ":rebaseStalePrs",
-    "mergeConfidence:all-badges"
-  ],
-  "autoApprove": true,
-  "osvVulnerabilityAlerts": true,
-  "packageRules": [
-    {
-      "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "GitHub Actions"
-    },
-    {
-      "matchUpdateTypes": ["major"],
-      "autoApprove": false
-    }
-  ]
+	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
+	"extends": [
+		"config:recommended",
+		":automergeMinor",
+		":maintainLockFilesWeekly",
+		":rebaseStalePrs",
+		"mergeConfidence:all-badges"
+	],
+	"autoApprove": true,
+	"osvVulnerabilityAlerts": true,
+	"packageRules": [
+		{
+			"matchManagers": ["github-actions"],
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "GitHub Actions"
+		},
+		{
+			"matchUpdateTypes": ["major"],
+			"autoApprove": false
+		}
+	]
 }
