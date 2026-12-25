@@ -1,0 +1,45 @@
+name: Build container images
+description: Build a multi-platform Podman manifest from GoReleaser outputs and optionally publish it to GHCR
+inputs:
+  push:
+    description: Publish the manifest to GHCR
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PUSH: ${{ inputs.push }}
+      run: |
+        project=$(jq -er .project_name dist/metadata.json)
+        version=$(jq -er .version dist/metadata.json)
+        image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$project"
+        context=.
+        if jq -e 'any(.[]; .type == "Binary" and .goos == "linux")' dist/artifacts.json >/dev/null; then
+          context=$(mktemp -d)
+          cp Containerfile "$context/"
+          for arch in amd64 arm64; do
+            binary=$(jq -er --arg arch "$arch" '[.[] | select(.type == "Binary" and .goos == "linux" and .goarch == $arch)] | sort_by(.target) | first.path' dist/artifacts.json)
+            install -Dm755 "$binary" "$context/linux/$arch/$project"
+          done
+        fi
+
+        podman build --platform linux/amd64,linux/arm64 --manifest "$image:v$version" \
+          --label "org.opencontainers.image.title=$project" \
+          --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+          --label "org.opencontainers.image.url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+          --label "org.opencontainers.image.licenses=Apache-2.0" \
+          --label "org.opencontainers.image.version=$version" \
+          --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+          --label "org.opencontainers.image.created=$(jq -r .date dist/metadata.json)" \
+          "$context"
+
+        if [[ $PUSH == true ]]; then
+          tags=("v$version" beta-latest)
+          if [[ $version != *-* ]]; then
+            tags+=(latest)
+          fi
+          for tag in "${tags[@]}"; do
+            podman manifest push --all "$image:v$version" "docker://$image:$tag"
+          done
+        fi
