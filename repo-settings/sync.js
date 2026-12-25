@@ -33,6 +33,7 @@ for (const repo of repos) {
 	})
 	await api("PUT", `repos/${repo}/vulnerability-alerts`)
 	await api("PUT", `repos/${repo}/automated-security-fixes`)
+	await api("PUT", `repos/${repo}/actions/permissions/artifact-and-log-retention`, { days: 7 })
 	await api("PUT", `repos/${repo}/actions/permissions/workflow`, {
 		default_workflow_permissions: "read",
 	})

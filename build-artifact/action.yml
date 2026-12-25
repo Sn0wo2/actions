@@ -1,0 +1,23 @@
+name: Upload build
+description: Package build outputs with Unix permissions and upload a short-lived archive
+inputs:
+  files:
+    description: Space-separated paths relative to the workspace
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        FILES: ${{ inputs.files }}
+        NAME: ${{ github.event.repository.name }}
+      run: |
+        read -ra files <<< "$FILES"
+        tar -czf "$RUNNER_TEMP/$NAME.tar.gz" -- "${files[@]}" LICENSE
+
+    - uses: actions/upload-artifact@v7
+      with:
+        path: ${{ runner.temp }}/${{ github.event.repository.name }}.tar.gz
+        archive: false
+        retention-days: 3
+        if-no-files-found: error

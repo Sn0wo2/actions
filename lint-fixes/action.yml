@@ -35,7 +35,7 @@ runs:
       with:
         name: lint-fixes
         path: ${{ runner.temp }}/lint-fixes.patch
-        retention-days: 7
+        retention-days: 1
         if-no-files-found: error
 
     - if: inputs.outcome != 'success' || steps.patch.outputs.changed == 'true'
