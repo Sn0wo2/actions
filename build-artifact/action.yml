@@ -5,7 +5,7 @@ inputs:
     description: Space-separated paths to pack, or the file or directory to transfer
     required: true
   handoff:
-    description: One-day artifact name for a release job transfer
+    description: One-day ZIP artifact name. Restore executable permissions after download.
   include-hidden-files:
     description: Include hidden files in a transfer
     default: "false"

@@ -4,6 +4,7 @@ on:
   workflow_call:
     inputs:
       language:
+        description: Project language supporting CodeQL analysis without a build
         required: true
         type: string
 
