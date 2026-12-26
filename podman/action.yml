@@ -17,6 +17,7 @@ runs:
         context=.
         if jq -e 'any(.[]; .type == "Binary" and .goos == "linux")' dist/artifacts.json >/dev/null; then
           context=$(mktemp -d)
+          trap 'rm -rf -- "$context"' EXIT
           cp Containerfile "$context/"
           for arch in amd64 arm64; do
             binary=$(jq -er --arg arch "$arch" '[.[] | select(.type == "Binary" and .goos == "linux" and .goarch == $arch)] | sort_by(.target) | first.path' dist/artifacts.json)

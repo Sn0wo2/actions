@@ -1,0 +1,17 @@
+name: Sync repository settings
+description: Apply the shared GitHub repository and Actions settings
+inputs:
+  token:
+    description: Token with repository administration write access
+    required: true
+  repository:
+    description: Repository to configure, in owner/name form
+    default: ${{ github.repository }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPOSITORY: ${{ inputs.repository }}
+      run: node "$GITHUB_ACTION_PATH/sync.js" "$REPOSITORY"

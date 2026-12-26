@@ -1,13 +1,29 @@
 name: Upload build
-description: Package build outputs with Unix permissions and upload a short-lived archive
+description: Preserve Unix permissions in a CI archive or transfer files to another release job
 inputs:
   files:
-    description: Space-separated paths relative to the workspace
+    description: Space-separated paths to pack, or the file or directory to transfer
     required: true
+  handoff:
+    description: One-day artifact name for a release job transfer
+  include-hidden-files:
+    description: Include hidden files in a transfer
+    default: "false"
 runs:
   using: composite
   steps:
-    - shell: bash
+    - if: inputs.handoff != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.handoff }}
+        path: ${{ inputs.files }}
+        include-hidden-files: ${{ inputs.include-hidden-files }}
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
+
+    - if: inputs.handoff == ''
+      shell: bash
       env:
         FILES: ${{ inputs.files }}
         NAME: ${{ github.event.repository.name }}
@@ -15,7 +31,8 @@ runs:
         read -ra files <<< "$FILES"
         tar -I 'zstd -6' -cf "$RUNNER_TEMP/$NAME.tar.zst" -- "${files[@]}" LICENSE
 
-    - uses: actions/upload-artifact@v7
+    - if: inputs.handoff == ''
+      uses: actions/upload-artifact@v7
       with:
         path: ${{ runner.temp }}/${{ github.event.repository.name }}.tar.zst
         archive: false

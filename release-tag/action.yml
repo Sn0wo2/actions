@@ -27,9 +27,7 @@ runs:
         git config user.name "github-actions[bot]"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
         git config credential.helper '!gh auth git-credential'
-        set -f
-        paths=($VERSION_PATHS)
-        set +f
+        read -ra paths <<< "$VERSION_PATHS"
         if [ "${#paths[@]}" -gt 0 ]; then git add -u -- "${paths[@]}"; fi
         tag=refs/tags/v$VERSION
         refs=()

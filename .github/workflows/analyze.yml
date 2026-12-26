@@ -1,0 +1,32 @@
+name: CodeQL
+
+on:
+  workflow_call:
+    inputs:
+      language:
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ["${{ inputs.language }}", actions]
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: Sn0wo2/actions/codeql@v1
+        with:
+          language: ${{ matrix.language }}

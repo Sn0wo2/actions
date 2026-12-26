@@ -28,7 +28,7 @@ runs:
         fi
         if (( ${#packages[@]} )); then
           sudo apt-get update
-          sudo apt-get install -y "${packages[@]}"
+          sudo apt-get install -y --no-install-recommends "${packages[@]}"
         fi
 
     - if: inputs.login == 'true'
@@ -48,5 +48,4 @@ runs:
           docker.io/chocolatey/choco:latest-linux choco "$@"
         EOF
         chmod +x "$RUNNER_TEMP/chocolatey/choco"
-        "$RUNNER_TEMP/chocolatey/choco" --version
         echo "$RUNNER_TEMP/chocolatey" >> "$GITHUB_PATH"

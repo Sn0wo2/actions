@@ -1,47 +1,51 @@
-#!/usr/bin/env bun
-import { $ } from "bun"
+#!/usr/bin/env node
+const { execFileSync } = require("node:child_process")
+const { repository, ...permissions } = require("./template.json")
 
-const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? (await $`gh auth token`.text()).trim()
-
-const api = async (method, path, body) => {
-	const res = await fetch(`https://api.github.com/${path}`, {
-		method,
-		headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" },
-		body: body && JSON.stringify(body),
-	})
-	const text = await res.text()
-	if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${text}`)
-	return text ? JSON.parse(text) : undefined
+const repos = process.argv.slice(2)
+if (!repos.length) {
+	const args = ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]
+	repos.push(execFileSync("gh", args, { encoding: "utf8" }).trim())
 }
 
-const repos = Bun.argv.length > 2 ? Bun.argv.slice(2) : [(await $`gh repo view --json nameWithOwner -q .nameWithOwner`.text()).trim()]
-
 for (const repo of repos) {
-	const { archived, visibility } = await api("GET", `repos/${repo}`)
-	if (archived) {
+	if (!/^[\w-]+\/(?!\.{1,2}$)[\w.-]+$/.test(repo)) throw new Error(`Expected owner/repository, got ${repo}`)
+	const path = `repos/${repo}`
+	const current = JSON.parse(execFileSync("gh", ["api", path]))
+	if (current.archived) {
 		console.log(`${repo}: archived, skipped`)
 		continue
 	}
-	await api("PATCH", `repos/${repo}`, {
-		has_projects: false,
-		has_downloads: false,
-		has_discussions: true,
-		allow_auto_merge: true,
-		delete_branch_on_merge: true,
-		allow_update_branch: true,
-		web_commit_signoff_required: true,
-	})
-	await api("PUT", `repos/${repo}/vulnerability-alerts`)
-	await api("PUT", `repos/${repo}/automated-security-fixes`)
-	await api("PUT", `repos/${repo}/actions/permissions/artifact-and-log-retention`, { days: 7 })
-	await api("PUT", `repos/${repo}/actions/permissions/workflow`, {
-		default_workflow_permissions: "read",
-	})
-	if (visibility === "public") {
-		await api("PUT", `repos/${repo}/private-vulnerability-reporting`)
-		await api("PUT", `repos/${repo}/actions/permissions/fork-pr-contributor-approval`, {
-			approval_policy: "first_time_contributors",
-		})
+
+	if (Object.entries(repository).some(([key, value]) => current[key] !== value)) {
+		execFileSync("gh", ["api", path, "--method", "PATCH", "--input", "-"], { input: JSON.stringify(repository) })
+	}
+
+	if (current.security_and_analysis?.dependabot_security_updates?.status !== "enabled") {
+		execFileSync("gh", ["api", `${path}/vulnerability-alerts`, "--method", "PUT"])
+		execFileSync("gh", ["api", `${path}/automated-security-fixes`, "--method", "PUT"])
+	}
+	if (current.visibility === "public") {
+		const args = ["api", `${path}/private-vulnerability-reporting`]
+		if (!JSON.parse(execFileSync("gh", args)).enabled) execFileSync("gh", [...args, "--method", "PUT"])
+	}
+
+	for (const [endpoint, settings] of Object.entries(permissions)) {
+		if (endpoint.endsWith("/fork-pr-contributor-approval") && current.visibility !== "public") continue
+		const args = ["api", `${path}/${endpoint}`]
+		const active = JSON.parse(execFileSync("gh", args))
+		if (Object.entries(settings).every(([key, value]) => active[key] === value)) continue
+		args.push("--method", "PUT", "--input", "-")
+		try {
+			execFileSync("gh", args, { input: JSON.stringify(settings) })
+		} catch (error) {
+			if (!settings.can_approve_pull_request_reviews || !/HTTP (403|409|422)/.test(error.stderr)) throw error
+			const { default_workflow_permissions } = settings
+			if (active.default_workflow_permissions !== default_workflow_permissions) {
+				execFileSync("gh", args, { input: JSON.stringify({ default_workflow_permissions }) })
+			}
+			console.warn(`${repo}: cannot enable Actions pull requests, keeping the current policy`)
+		}
 	}
 	console.log(`${repo}: synced`)
 }

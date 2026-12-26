@@ -1,6 +1,8 @@
 name: Save lint fixes
-description: Upload uncommitted lint fixes, including new files, as the lint-fixes patch artifact and fail when lint did not pass
+description: Save the patch, fail on lint errors, and request an autofix job only for new or stale fixes
 inputs:
+  name:
+    description: Autofix branch prefix
   paths:
     description: Space-separated pathspecs to include in the patch
     default: .
@@ -11,6 +13,9 @@ outputs:
   changed:
     description: "'true' when lint fixes were saved, 'false' when the tree is clean"
     value: ${{ steps.patch.outputs.changed }}
+  autofix:
+    description: "'true' to apply a patch, 'false' to close a stale branch, empty to skip"
+    value: ${{ steps.autofix.outputs.changed }}
 runs:
   using: composite
   steps:
@@ -19,15 +24,13 @@ runs:
       env:
         PATCH_PATHS: ${{ inputs.paths }}
       run: |
-        set -f
-        paths=($PATCH_PATHS)
-        set +f
-        git add --all
-        if git diff --cached --quiet -- "${paths[@]}"; then
-          echo "changed=false" >> "$GITHUB_OUTPUT"
-        else
-          git diff --cached --binary -- "${paths[@]}" > "$RUNNER_TEMP/lint-fixes.patch"
+        read -ra paths <<< "$PATCH_PATHS"
+        git add --intent-to-add .
+        git diff HEAD --binary -- "${paths[@]}" > "$RUNNER_TEMP/lint-fixes.patch"
+        if [[ -s "$RUNNER_TEMP/lint-fixes.patch" ]]; then
           echo "changed=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "changed=false" >> "$GITHUB_OUTPUT"
         fi
 
     - if: steps.patch.outputs.changed == 'true'
@@ -37,6 +40,21 @@ runs:
         path: ${{ runner.temp }}/lint-fixes.patch
         retention-days: 1
         if-no-files-found: error
+
+    - id: autofix
+      if: >-
+        inputs.name != '' && (github.event_name != 'pull_request' ||
+        (github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.head_ref, 'auto-fix/')))
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BRANCH: auto-fix/${{ inputs.name }}-${{ github.event.pull_request.number || github.ref_name }}
+        CHANGED: ${{ steps.patch.outputs.changed }}
+      run: |
+        if [[ $CHANGED == true ]] || gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/auto-fix/" |
+            jq -e --arg ref "refs/heads/$BRANCH" 'any(.[]; .ref == $ref)' >/dev/null; then
+          echo "changed=$CHANGED" >> "$GITHUB_OUTPUT"
+        fi
 
     - if: inputs.outcome != 'success' || steps.patch.outputs.changed == 'true'
       shell: bash

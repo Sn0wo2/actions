@@ -1,0 +1,77 @@
+name: Package release
+description: Run GoReleaser, build images and retain a snapshot or publish a release
+inputs:
+  version:
+    description: Version without the v prefix
+    required: true
+  publish:
+    description: Publish packages, archives and images
+    default: "false"
+  skip:
+    description: Additional GoReleaser release phases to skip
+  binaries:
+    description: Build Windows archives and container images
+    default: "true"
+  chocolatey:
+    description: Enable the Chocolatey packager
+    default: "true"
+  qemu-platforms:
+    description: Additional platforms for container builds
+  extra-files:
+    description: Extra snapshot files, one path per line
+  scoop-token:
+    description: Token for the Scoop repository
+  winget-token:
+    description: Token for the WinGet repository
+  chocolatey-api-key:
+    description: Chocolatey API key
+runs:
+  using: composite
+  steps:
+    - uses: Sn0wo2/actions/goreleaser-setup@v1
+      if: inputs.binaries == 'true'
+      with:
+        chocolatey: ${{ inputs.chocolatey }}
+        qemu-platforms: ${{ inputs.qemu-platforms }}
+        login: ${{ inputs.publish }}
+
+    - uses: goreleaser/goreleaser-action@v7
+      with:
+        args: >-
+          release --clean
+          ${{ inputs.publish != 'true' && '--snapshot' || '' }}
+          ${{ inputs.skip && format('--skip={0}', inputs.skip) || '' }}
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        GORELEASER_CURRENT_TAG: v${{ inputs.version }}
+        SCOOP_TOKEN: ${{ inputs.scoop-token }}
+        WINGET_TOKEN: ${{ inputs.winget-token }}
+        CHOCOLATEY_API_KEY: ${{ inputs.chocolatey-api-key }}
+
+    - uses: Sn0wo2/actions/zstd-zip@v1
+      if: inputs.binaries == 'true'
+      with:
+        tag: ${{ inputs.publish == 'true' && format('v{0}', inputs.version) || '' }}
+
+    - uses: Sn0wo2/actions/podman@v1
+      if: inputs.binaries == 'true'
+      with:
+        push: ${{ inputs.publish }}
+
+    - uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() && inputs.publish != 'true' }}
+      with:
+        name: release-snapshot
+        path: |
+          dist/*.tar.zst
+          dist/*.zip
+          dist/*.nupkg
+          dist/winget/manifests/**/*.yaml
+          dist/scoop/bucket/*.json
+          dist/*checksums.txt
+          dist/artifacts.json
+          dist/metadata.json
+          ${{ inputs.extra-files }}
+        compression-level: 0
+        retention-days: 3
+        if-no-files-found: error
