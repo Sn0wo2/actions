@@ -38,6 +38,10 @@ runs:
             git fetch --no-tags origin "$DEFAULT_BRANCH"
             git checkout --detach FETCH_HEAD
             git cherry-pick --empty=drop "$bump"
+            if ! git diff --quiet "$bump" HEAD --; then
+              echo "The default branch differs from the verified release candidate for v$VERSION." >&2
+              exit 1
+            fi
           else
             git tag "v$VERSION"
             refs+=("$tag")
