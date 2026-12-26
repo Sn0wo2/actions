@@ -1,0 +1,24 @@
+name: Compress Windows archives
+description: Add ZIP method 93 archives alongside package manager ZIPs
+inputs:
+  tag:
+    description: Release tag to upload to, omitted for snapshots
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      id: python
+      with:
+        python-version: "3.14"
+        update-environment: false
+
+    - shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        TAG: ${{ inputs.tag }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        "$PYTHON" "$GITHUB_ACTION_PATH/compress.py"
+        if [[ -n $TAG ]]; then
+          gh release upload "$TAG" dist/*.zstd.zip dist/zstd-checksums.txt --clobber
+        fi
