@@ -23,8 +23,8 @@ runs:
         if ! command -v podman >/dev/null; then
           packages+=(podman)
         fi
-        if [[ -n $QEMU_PLATFORMS ]]; then
-          packages+=(qemu-user-static)
+        if [[ -n $QEMU_PLATFORMS ]] && [[ $QEMU_PLATFORMS != arm64 || ! -f /proc/sys/fs/binfmt_misc/qemu-aarch64 ]]; then
+          packages+=(qemu-user-binfmt)
         fi
         if (( ${#packages[@]} )); then
           sudo apt-get update
