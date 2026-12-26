@@ -18,7 +18,7 @@ runs:
         name: ${{ inputs.handoff }}
         path: ${{ inputs.files }}
         include-hidden-files: ${{ inputs.include-hidden-files }}
-        compression-level: 0
+        compression-level: 1
         retention-days: 1
         if-no-files-found: error
 
